@@ -1,0 +1,39 @@
+name: Android APK
+on: [push, workflow_dispatch]
+env:
+  GODOT: "4.8"
+  GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
+  GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+  GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: unzip -o *.zip
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -fLo godot.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
+          curl -fLo tpl.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q godot.zip -d /tmp/godot
+          dir=$HOME/.local/share/godot/export_templates/$GODOT.stable
+          mkdir -p $dir
+          unzip -q -j tpl.tpz -d $dir
+      - name: Configure Android
+        run: |
+          keytool -genkeypair -keystore /tmp/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-$GODOT.tres
+      - name: Build APK
+        run: |
+          mkdir -p build
+          g=/tmp/godot/Godot_v$GODOT-stable_linux.x86_64
+          $g --headless --import
+          $g --headless --export-debug Android build/pcbs.apk
+          test -s build/pcbs.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: pcbs-apk, path: build/pcbs.apk}
